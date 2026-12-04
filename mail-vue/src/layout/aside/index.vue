@@ -68,6 +68,12 @@
           <Icon icon="eos-icons:system-ok-outlined" width="18" height="18" style="margin-left: 2px" />
           <span class="menu-name" style="margin-left: 17px">{{$t('SystemSettings')}}</span>
         </el-menu-item>
+        <div style="height: 1px; background: rgba(255,255,255,.14); margin: 12px 16px 8px;"></div>
+        <el-menu-item @click="router.push({name: 'custom-forward'})" index="custom-forward" v-perm="'setting:query'"
+                      :class="route.meta.name === 'custom-forward' ? 'choose-item' : ''">
+          <Icon icon="fluent:arrow-forward-20-regular" width="20" height="20" />
+          <span class="menu-name" style="margin-left: 16px">{{$t('customForward')}}</span>
+        </el-menu-item>
       </el-menu>
     </div>
   </el-scrollbar>
