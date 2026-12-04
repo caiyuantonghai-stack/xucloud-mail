@@ -816,6 +816,10 @@ const emailService = {
 			attachments: await this.toResendAttachments(params.attachments)
 		};
 
+		if (params.replyTo) {
+			sendForm.reply_to = params.replyTo;
+		}
+
 		if (params.ccEmail.length > 0) {
 			sendForm.cc = [...params.ccEmail];
 		}
