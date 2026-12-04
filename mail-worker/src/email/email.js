@@ -36,7 +36,11 @@ export async function email(message, env, ctx) {
 			blackContent,
 			blackFrom,
 			aiCode,
-			aiCodeFilter
+			aiCodeFilter,
+			resendTokens,
+			resendForwardMap,
+			resendAutoDetect,
+			resendAutoDetectAllowFrom
 		} = await settingService.query({ env });
 
 		if (receive === settingConst.receive.CLOSE) {
@@ -163,6 +167,106 @@ export async function email(message, env, ctx) {
 
 		// 有账号才推个人收件箱；无人收件（无 account / userId=0）只推全部邮件。
 		notifyMailWs(env, ctx, emailRow);
+
+		// ---- 自动转发（Resend）：(1) 映射表优先；(2) 开关开着时自动识别信头 To；失败只记日志，不影响收信 ----
+		try {
+			// 设置里存的是 JSON 字符串或对象；旧 KV 缓存可能缺字段，都在这里兜底。
+			let forwardMap = {};
+			try {
+				const raw = resendForwardMap;
+				const obj = typeof raw === 'string' ? JSON.parse(raw || '{}') : (raw || {});
+				for (const [key, val] of Object.entries(obj)) {
+					forwardMap[String(key).trim().toLowerCase()] = String(val).trim().toLowerCase();
+				}
+			} catch (e) {
+				forwardMap = {};
+			}
+
+			const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+			const toAddress = String(message.to || '').toLowerCase();
+			const fromAddressLower = String(fromAddress || '').toLowerCase();
+			const subject = String(emailRow.subject || '');
+			const autoDetectOn = resendAutoDetect === 0 || resendAutoDetect === '0';
+
+			// 白名单：逗号分隔；每一项是完整邮箱或 @域名；空 = 不限制。
+			const allowList = String(resendAutoDetectAllowFrom || '').split(',')
+				.map(s => String(s || '').trim().toLowerCase()).filter(Boolean);
+			const senderAllowed = () => {
+				if (allowList.length === 0) return true;
+				const senderDomain = emailUtils.getDomain(fromAddressLower);
+				return allowList.some(item => {
+					if (item.startsWith('@')) return senderDomain === item.slice(1);
+					if (item.includes('@')) return fromAddressLower === item;
+					return senderDomain === item;
+				});
+			};
+
+			// (2) 自动识别：从信头 To 里取唯一一个外部客户地址；任一条件不满足就返回 null。
+			const detectHeaderTarget = () => {
+				if (!autoDetectOn) return null;
+				const addrs = [...new Set(
+					(Array.isArray(email.to) ? email.to : [])
+						.map(item => String(item?.address || '').trim().toLowerCase())
+						.filter(a => a)
+				)];
+				if (addrs.length !== 1) return null; // 0 个或多个收件人：分不清转给谁，不转
+				const candidate = addrs[0];
+				if (!emailRe.test(candidate)) return null;
+				if (candidate === toAddress) return null; // 信头信封一致，没有识别的意义
+				if (emailUtils.getDomain(candidate) === emailUtils.getDomain(toAddress)) return null; // 站内邮箱不是客户
+				if (candidate === fromAddressLower) return null; // 不转回给发件人自己
+				if (Object.values(forwardMap).includes(candidate)) return null; // 已是某映射行的客户，防止绕回重发
+				if (!senderAllowed()) return null; // 发件人不在白名单里
+				return candidate;
+			};
+
+			// 优先级：(1) 映射表 > (2) 自动识别。
+			let target = forwardMap[toAddress] || null;
+			let targetSource = target ? '映射表' : null;
+			if (!target) {
+				target = detectHeaderTarget();
+				if (target) targetSource = '自动识别';
+			}
+
+			if (target && fromAddressLower !== String(target).toLowerCase() && !subject.startsWith('[转发]')) {
+				const tokens = typeof resendTokens === 'string' ? JSON.parse(resendTokens) : (resendTokens || {});
+				const resendToken = tokens[emailUtils.getDomain(message.to)];
+
+				if (!resendToken) {
+					console.error(`自定义转发跳过：域名 ${emailUtils.getDomain(message.to)} 没有 Resend Token`);
+				} else {
+					let html = emailRow.content || email.text || '';
+					let text = emailRow.text || '';
+					if (attachments.length > 0) {
+						const note = `\n\n[提示] 原邮件含 ${attachments.length} 个附件，未随本次转发发送，请登录 Cloud Mail 查看原文。`;
+						text = (text || '') + note;
+						html = (html || '') + `<p>${note.trim()}</p>`;
+					}
+
+					const result = await emailService.sendByResend(resendToken, {
+						name: toName || emailUtils.getName(message.to),
+						accountEmail: toAddress,
+						receiveEmail: [target],
+						ccEmail: [],
+						bccEmail: [],
+						subject: `[转发] ${subject}`,
+						text,
+						html,
+						attachments: [],
+						replyTo: fromAddress || undefined,
+					});
+
+					if (result?.error) {
+						console.error(`自定义转发失败（${targetSource}） ${toAddress} -> ${target}：`, result.error);
+					} else {
+						console.log(`自定义转发成功（${targetSource}） ${toAddress} -> ${target}，id=${result?.data?.id || ''}`);
+					}
+				}
+			}
+		} catch (e) {
+			// 转发失败绝不抛错：原信已经存库，抛错会让收信处理器整体报错。
+			console.error('自定义转发异常：', e);
+		}
 
 		if (ruleType === settingConst.ruleType.RULE) {
 			if (!emailService.matchForwardRule({
