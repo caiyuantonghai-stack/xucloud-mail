@@ -79,16 +79,28 @@ const routers = {
             menu: true
         }
     }],
-    'setting:query': [{
-        path: '/system-settings',
-        name: 'sys-setting',
-        component: () => import('@/views/sys-setting/index.vue'),
-        meta: {
-            title: 'SystemSettings',
+    'setting:query': [
+        {
+            path: '/system-settings',
             name: 'sys-setting',
-            menu: true
+            component: () => import('@/views/sys-setting/index.vue'),
+            meta: {
+                title: 'SystemSettings',
+                name: 'sys-setting',
+                menu: true
+            }
+        },
+        {
+            path: '/custom-forward',
+            name: 'custom-forward',
+            component: () => import('@/views/custom-forward/index.vue'),
+            meta: {
+                title: 'customForward',
+                name: 'custom-forward',
+                menu: true
+            }
         }
-    }],
+    ],
     'reg-key:query': [{
         path: '/invite-code',
         name: 'reg-key',
