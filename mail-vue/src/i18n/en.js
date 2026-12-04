@@ -393,6 +393,15 @@ const en = {
     clientId: 'Client ID',
     clientSecret: 'Client Secret',
     notOwner: 'Base email does not belong to you',
+    customForward: 'Custom Forwarding',
+    customForwardDesc: 'After receiving mail in a domain mailbox, automatically forward it to the customer mailbox via Resend, no need to verify the customer mailbox. Takes effect immediately after saving, no redeploy needed.',
+    customForwardAutoDetect: 'Auto-detect recipient forwarding',
+    customForwardAutoDetectDesc: 'When the envelope recipient is not in the mapping table, forward to the address in the To header instead, no mapping row needed',
+    customForwardAutoDetectOn: 'On',
+    customForwardAutoDetectOff: 'Off',
+    customForwardAllowFrom: 'Only these senders can trigger it (allowlist)',
+    customForwardAllowFromDesc: 'Comma-separated, full email or domain, e.g. @mail.anthropic.com; empty = any sender can trigger it',
+    customForwardRisk: 'Risk: anyone who can send mail to this domain mailbox and put any address in the To header will get it forwarded. Only allow sender domains you trust; do not leave it empty.',
 }
 
 export default en

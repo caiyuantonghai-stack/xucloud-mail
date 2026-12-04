@@ -393,5 +393,14 @@ const zh = {
     clientId: '客户端 ID',
     clientSecret: '客户端密钥',
     notOwner: '基础邮箱不属于您',
+    customForward: '自定义转发',
+    customForwardDesc: '收到域名邮箱的信后，经 Resend 自动转给客户邮箱，无需验证客户邮箱。保存后立即生效，不用重新部署。左边是收件的域名邮箱，右边是转给谁。',
+    customForwardAutoDetect: '自动识别收件人转发',
+    customForwardAutoDetectDesc: '映射表里没有收件人时，读信头 To 的地址直接转给它，不用逐个建映射行',
+    customForwardAutoDetectOn: '已开启',
+    customForwardAutoDetectOff: '已关闭',
+    customForwardAllowFrom: '只允许这些发件人触发（白名单）',
+    customForwardAllowFromDesc: '逗号分隔，可填完整邮箱或域名，例如 @mail.anthropic.com；留空 = 任何发件人都能触发',
+    customForwardRisk: '风险：任何人发信到这个域名邮箱、并在信头 To 里写任意地址，都会被转走。建议只填你认得的验证服务商域名，不要留空。',
 }
 export default zh
