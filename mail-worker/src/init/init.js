@@ -24,6 +24,8 @@ const dbInit = {
 		await this.v3_4DB(c);
 		await this.v3_5DB(c);
 		await this.v3_6DB(c);
+		await this.v3_7DB(c);
+		await this.v3_8DB(c);
 		await userService.initAdmin(c);
 		await settingService.refresh(c);
 		return c.text('success');
@@ -45,6 +47,27 @@ const dbInit = {
 				c.env.db.prepare(`ALTER TABLE setting ADD COLUMN login_verify INTEGER NOT NULL DEFAULT 1`),
 				c.env.db.prepare(`ALTER TABLE setting ADD COLUMN login_verify_count INTEGER NOT NULL DEFAULT 1`)
 			]);
+		} catch (e) {
+			console.warn(`sql skip:${e.message}`);
+		}
+	},
+
+	async v3_7DB(c) {
+		try {
+			await c.env.db.prepare(`ALTER TABLE setting ADD COLUMN resend_forward_map TEXT NOT NULL DEFAULT '{}';`).run();
+		} catch (e) {
+			console.warn(`sql skip:${e.message}`);
+		}
+	},
+
+	async v3_8DB(c) {
+		try {
+			await c.env.db.prepare(`ALTER TABLE setting ADD COLUMN resend_auto_detect INTEGER NOT NULL DEFAULT 1;`).run();
+		} catch (e) {
+			console.warn(`sql skip:${e.message}`);
+		}
+		try {
+			await c.env.db.prepare(`ALTER TABLE setting ADD COLUMN resend_auto_detect_allow_from TEXT NOT NULL DEFAULT '';`).run();
 		} catch (e) {
 			console.warn(`sql skip:${e.message}`);
 		}
@@ -364,6 +387,9 @@ const dbInit = {
 						register_verify INTEGER NOT NULL DEFAULT 1,
 						add_email_verify INTEGER NOT NULL DEFAULT 1,
 						resend_tokens TEXT NOT NULL DEFAULT '{}',
+						resend_forward_map TEXT NOT NULL DEFAULT '{}',
+						resend_auto_detect INTEGER NOT NULL DEFAULT 1,
+						resend_auto_detect_allow_from TEXT NOT NULL DEFAULT '',
 						send INTEGER NOT NULL DEFAULT 0,
 						r2_domain TEXT,
 						site_key TEXT,
