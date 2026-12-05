@@ -400,7 +400,7 @@ const zh = {
     customForwardAutoDetectOn: '已开启',
     customForwardAutoDetectOff: '已关闭',
     customForwardAllowFrom: '只允许这些发件人触发（白名单）',
-    customForwardAllowFromDesc: '逗号分隔，可填完整邮箱或域名，例如 @mail.anthropic.com；留空 = 任何发件人都能触发',
+    customForwardAllowFromDesc: '逗号分隔，可填完整邮箱或域名，例如 mail.anthropic.com；留空 = 任何发件人都能触发',
     customForwardRisk: '风险：任何人发信到这个域名邮箱、并在信头 To 里写任意地址，都会被转走。建议只填你认得的验证服务商域名，不要留空。',
 }
 export default zh
