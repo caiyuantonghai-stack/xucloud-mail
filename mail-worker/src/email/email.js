@@ -265,6 +265,20 @@ export async function email(message, env, ctx) {
 				} else {
 					let html = emailRow.content || email.text || '';
 					let text = emailRow.text || '';
+
+					// 原收件人提示（新增）：只有信头 To 恰好 1 个地址、且这个地址 ≠ 信封收件人 message.to 时才加，
+					// 信头和信封一致时不用加（原收件人就是信封那个邮箱，已经在 From 里了）。
+					const headerToAddrs = [...new Set(
+						(Array.isArray(email.to) ? email.to : [])
+							.map(item => String(item?.address || '').trim().toLowerCase())
+							.filter(a => a)
+					)];
+					const headerTo = (headerToAddrs.length === 1 && headerToAddrs[0] !== toAddress) ? headerToAddrs[0] : null;
+					if (headerTo) {
+						text = `原收件人：${headerTo}\n经 ${toAddress} 转发给 ${target}\n---\n${text || ''}`;
+						html = `<p>原收件人：${headerTo}；经 ${toAddress} 转发给 ${target}</p><hr/>${html || ''}`;
+					}
+
 					if (attachments.length > 0) {
 						const note = `\n\n[提示] 原邮件含 ${attachments.length} 个附件，未随本次转发发送，请登录 Cloud Mail 查看原文。`;
 						text = (text || '') + note;
@@ -277,7 +291,7 @@ export async function email(message, env, ctx) {
 						receiveEmail: [target],
 						ccEmail: [],
 						bccEmail: [],
-						subject: `[转发] ${subject}`,
+						subject: headerTo ? `[转发] [${headerTo}] ${subject}` : `[转发] ${subject}`,
 						text,
 						html,
 						attachments: [],
