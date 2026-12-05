@@ -11,8 +11,9 @@
     </div>
     <div>{{ $t('customForwardAutoDetectDesc') }}</div>
 
-    <!-- 白名单（开关开着才显示） -->
-    <div v-if="autoDetectOn">
+    <!-- 白名单（开关开着才显示；用 v-show 而不是 v-if，避免切换时在 el-switch 旁边插入/删除兄弟节点触发
+         Element Plus switch 内部 ref 失效崩溃（watch(s) 里 b.value.checked 在 null 上报错、页面白屏） -->
+    <div v-show="autoDetectOn">
       <el-input v-model="allowFromText" :placeholder="$t('customForwardAllowFromDesc')" />
       <div>{{ $t('customForwardAllowFrom') }}：{{ $t('customForwardAllowFromDesc') }}</div>
     </div>
