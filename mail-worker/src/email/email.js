@@ -257,26 +257,35 @@ export async function email(message, env, ctx) {
 			}
 
 			if (target && fromAddressLower !== String(target).toLowerCase() && !subject.startsWith('[转发]')) {
+				// 发信身份固定用 Resend 里已验证过的域名和地址（bxkj@arlenedesigns.com），
+				// 不按信封收件人 toAddress 的域名去找 Token——否则"全部邮件"里能看到、但不是 arlenedesigns.com
+				// 域名下的信（比如 shenzhen@bxkj.edu.kg）会因为那个域名没在 Resend 验证过，
+				// 在这里直接被跳过，不管映射表里有没有配这一行、也不管自动识别判没判定。
+				const FORWARD_SENDER = 'bxkj@arlenedesigns.com';
 				const tokens = typeof resendTokens === 'string' ? JSON.parse(resendTokens) : (resendTokens || {});
-				const resendToken = tokens[emailUtils.getDomain(message.to)];
+				const senderDomain = emailUtils.getDomain(FORWARD_SENDER);
+				const resendToken = tokens[senderDomain];
 
 				if (!resendToken) {
-					console.error(`自定义转发跳过：域名 ${emailUtils.getDomain(message.to)} 没有 Resend Token`);
+					console.error(`自定义转发跳过：发信域名 ${senderDomain} 没有 Resend Token`);
 				} else {
 					let html = emailRow.content || email.text || '';
 					let text = emailRow.text || '';
 
-					// 原收件人提示（新增）：只有信头 To 恰好 1 个地址、且这个地址 ≠ 信封收件人 message.to 时才加，
-					// 信头和信封一致时不用加（原收件人就是信封那个邮箱，已经在 From 里了）。
+					// 原收件人提示：信头 To 恰好 1 个地址、且 ≠ 信封收件人时显示信头地址；否则显示信封地址本身。
+					// 只要这个地址和固定发信身份（FORWARD_SENDER）不一样就要提示——因为发信人现在固定是
+					// bxkj@arlenedesigns.com，读者不看这行就无法知道这封信其实是别的邮箱/域名收到的。
 					const headerToAddrs = [...new Set(
 						(Array.isArray(email.to) ? email.to : [])
 							.map(item => String(item?.address || '').trim().toLowerCase())
 							.filter(a => a)
 					)];
-					const headerTo = (headerToAddrs.length === 1 && headerToAddrs[0] !== toAddress) ? headerToAddrs[0] : null;
-					if (headerTo) {
-						text = `原收件人：${headerTo}\n经 ${toAddress} 转发给 ${target}\n---\n${text || ''}`;
-						html = `<p>原收件人：${headerTo}；经 ${toAddress} 转发给 ${target}</p><hr/>${html || ''}`;
+					const headerDiffersFromEnvelope = headerToAddrs.length === 1 && headerToAddrs[0] !== toAddress;
+					const displayOriginal = headerDiffersFromEnvelope ? headerToAddrs[0] : toAddress;
+					const showOriginalRecipient = displayOriginal !== FORWARD_SENDER;
+					if (showOriginalRecipient) {
+						text = `原收件人：${displayOriginal}\n经 ${toAddress} 转发给 ${target}\n---\n${text || ''}`;
+						html = `<p>原收件人：${displayOriginal}；经 ${toAddress} 转发给 ${target}</p><hr/>${html || ''}`;
 					}
 
 					if (attachments.length > 0) {
@@ -286,12 +295,12 @@ export async function email(message, env, ctx) {
 					}
 
 					const result = await emailService.sendByResend(resendToken, {
-						name: toName || emailUtils.getName(message.to),
-						accountEmail: toAddress,
+						name: toName || emailUtils.getName(FORWARD_SENDER),
+						accountEmail: FORWARD_SENDER,
 						receiveEmail: [target],
 						ccEmail: [],
 						bccEmail: [],
-						subject: headerTo ? `[转发] [${headerTo}] ${subject}` : `[转发] ${subject}`,
+						subject: showOriginalRecipient ? `[转发] [${displayOriginal}] ${subject}` : `[转发] ${subject}`,
 						text,
 						html,
 						attachments: [],
