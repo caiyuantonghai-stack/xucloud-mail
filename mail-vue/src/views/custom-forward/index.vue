@@ -19,6 +19,8 @@
     </div>
     <div class="risk">{{ $t('customForwardRisk') }}</div>
 
+    <div v-if="!settingsLoaded">正在读取设置……</div>
+
     <!-- 映射表搜索框（只做前端过滤，不动后端） -->
     <el-input v-model="search" placeholder="搜域名邮箱或客户邮箱" clearable />
     <div>共 {{ rows.length }} 条，显示 {{ filteredRows.length }} 条</div>
@@ -33,8 +35,8 @@
     <el-button @click="addRow">+ 添加一行</el-button>
 
     <div>
-      <el-button @click="cancel">取消</el-button>
-      <el-button type="primary" @click="save">保存</el-button>
+      <el-button @click="cancel" :disabled="saving">取消</el-button>
+      <el-button type="primary" @click="save" :loading="saving" :disabled="!settingsLoaded">保存</el-button>
     </div>
     <div>保存后下一封信就按新规则转发</div>
   </div>
@@ -43,7 +45,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { useSettingStore } from '@/store/setting.js'
-import { settingSet } from '@/request/setting.js'
+import { settingSet, settingQuery } from '@/request/setting.js'
 import { ElMessage } from 'element-plus'
 
 const settingStore = useSettingStore()
@@ -51,6 +53,10 @@ const rows = ref([])          // 每一项 { from, to, _key }，_key 只是前�
 const search = ref('')
 const autoDetectOn = ref(false)
 const allowFromText = ref('')
+const saving = ref(false)
+// 页面自己没拿到过服务器的最新设置前，不能让点“保存”，
+// 否则会用空/过期数据把实际映射表冲掉。
+const settingsLoaded = ref(false)
 
 const filteredRows = computed(() => {
   const q = search.value.trim().toLowerCase()
@@ -65,12 +71,30 @@ function rowsFromMap(map) {
   return Object.keys(obj).map((k, i) => ({ from: k, to: obj[k], _key: i }))
 }
 
-function loadFromSettings() {
-  const s = settingStore.settings
+function applySettings(s) {
   rows.value = rowsFromMap(s.resendForwardMap)
   if (rows.value.length === 0) rows.value = [{ from: '', to: '', _key: 0 }]
   autoDetectOn.value = s.resendAutoDetect === 0
   allowFromText.value = s.resendAutoDetectAllowFrom || ''
+}
+
+// 重点修复：不再只信 Pinia 里的 settingStore.settings（可能从来没被真正刷新过，或是
+// 别的页面留下的过期快存），每次进这个页面都直接向后端要一次最新设置，
+// 用真实服务器数据填充表单，并回写进 settingStore 供其他页面复用。
+async function loadFromSettings() {
+  settingsLoaded.value = false
+  try {
+    const data = await settingQuery()
+    settingStore.settings = { ...settingStore.settings, ...data }
+    if (data.domainList) settingStore.domainList = data.domainList
+    applySettings(data)
+    settingsLoaded.value = true
+  } catch (e) {
+    // 拿不到最新设置就不能保存（为空会冲掉数据），保持 settingsLoaded=false，
+    // 保存按钮自动禁用，并用当前 store 缓存（如果有）先显示，避免页面彻底空。
+    applySettings(settingStore.settings || {})
+    ElMessage({ message: '设置读取失败，请刷新重试，未读到最新数据前无法保存', type: 'error' })
+  }
 }
 
 onMounted(() => {
@@ -86,11 +110,15 @@ function removeRow(row) {
   if (rows.value.length === 0) rows.value = [{ from: '', to: '', _key: Date.now() }]
 }
 function cancel() {
-  // 重新从设置里读一遍，丢弃未保存的修改；不发任何请求
+  // 重新从服务器拿一遍最新设置，丢弃未保存的修改；不发保存请求
   loadFromSettings()
 }
 
 async function save() {
+  if (!settingsLoaded.value) {
+    ElMessage({ message: '设置还没读取完成，请等一下再保存', type: 'warning' })
+    return
+  }
   const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
   const map = {}
   for (const r of rows.value) {
@@ -103,16 +131,22 @@ async function save() {
     }
     map[from] = to
   }
-  // 和 v2/v3 的弹窗保存完全同一个调用：一次提交三个字段，后端 setting-service.js 会校验
-  // 白名单格式（不对就抛 BizError，前端显示错误），并把映射表 JSON.stringify 后写进 D1、刷新 KV。
-  await settingSet({
-    resendForwardMap: map,
-    resendAutoDetect: autoDetectOn.value ? 0 : 1,
-    resendAutoDetectAllowFrom: allowFromText.value
-  })
-  ElMessage({ message: '保存成功', type: 'success' })
-  // 重新读设置，保证页面显示的是刚保存的值
-  loadFromSettings()
+  saving.value = true
+  try {
+    // 和 v2/v3 的弹窗保存完全同一个调用：一次提交三个字段，后端 setting-service.js 会校验
+    // 白名单格式（不对就抛 BizError，前端显示错误），并把映射表 JSON.stringify 后写进 D1、刷新 KV。
+    await settingSet({
+      resendForwardMap: map,
+      resendAutoDetect: autoDetectOn.value ? 0 : 1,
+      resendAutoDetectAllowFrom: allowFromText.value
+    })
+    ElMessage({ message: '保存成功', type: 'success' })
+    // 保存后一定要重新向后端要一遍最新数据（不能只用前端刚保存的值），
+    // 保证显示的和数据库里实际存的一致。
+    await loadFromSettings()
+  } finally {
+    saving.value = false
+  }
 }
 </script>
 
