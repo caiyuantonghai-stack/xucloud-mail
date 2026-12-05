@@ -168,7 +168,7 @@ export async function email(message, env, ctx) {
 		// 有账号才推个人收件箱；无人收件（无 account / userId=0）只推全部邮件。
 		notifyMailWs(env, ctx, emailRow);
 
-		// ---- 自动转发（Resend）：(1) 映射表优先；(2) 开关开着时自动识别信头 To；失败只记日志，不影响收信 ----
+		// ---- 自动转发（Resend）：(1) 信封映射优先；(2) 信头地址是映射表 key 时按信头映射；(3) 开关开着时自动识别信头 To 直转；失败只记日志，不影响收信 ----
 		try {
 			// 设置里存的是 JSON 字符串或对象；旧 KV 缓存可能缺字段，都在这里兜底。
 			let forwardMap = {};
@@ -201,7 +201,31 @@ export async function email(message, env, ctx) {
 				});
 			};
 
-			// (2) 自动识别：从信头 To 里取唯一一个外部客户地址；任一条件不满足就返回 null。
+			// (2) 信头映射（新增）：自动识别开关开着、信头 To 恰好 1 个地址，且这个地址本身是映射表里的 key 时，
+			// 转给这个 key 对应的映射目标（不是直接转给信头本人）。沿用第 3 步（自动识别直转）的大部分守卫，
+			// 但不检查"信头地址是否在映射表的值里"——那条只是为了防第 3 步直转绕回重发，第 2 步本来就是在查 key，
+			// 不能因为信头地址正好是某一行的值就被拦住。
+			const detectHeaderMappedTarget = () => {
+				if (!autoDetectOn) return null;
+				const addrs = [...new Set(
+					(Array.isArray(email.to) ? email.to : [])
+						.map(item => String(item?.address || '').trim().toLowerCase())
+						.filter(a => a)
+				)];
+				if (addrs.length !== 1) return null; // 0 个或多个收件人：分不清映射哪个，不转
+				const candidate = addrs[0];
+				if (!emailRe.test(candidate)) return null;
+				if (candidate === toAddress) return null; // 信头信封一致，第 1 步信封映射已经够用
+				if (emailUtils.getDomain(candidate) === emailUtils.getDomain(toAddress)) return null; // 站内邮箱不是客户
+				if (candidate === fromAddressLower) return null; // 不转回给发件人自己
+				if (!senderAllowed()) return null; // 发件人不在白名单里
+				if (!Object.prototype.hasOwnProperty.call(forwardMap, candidate)) return null; // 不是映射表里的 key，轮到第 3 步判断
+				const mapped = forwardMap[candidate];
+				if (!mapped || mapped === candidate) return null; // 保存时已校验左右不同，这里再防一次
+				return mapped;
+			};
+
+			// (3) 自动识别直转（不变）：从信头 To 里取唯一一个外部客户地址，直接转给这个人本人。
 			const detectHeaderTarget = () => {
 				if (!autoDetectOn) return null;
 				const addrs = [...new Set(
@@ -220,12 +244,16 @@ export async function email(message, env, ctx) {
 				return candidate;
 			};
 
-			// 优先级：(1) 映射表 > (2) 自动识别。
+			// 优先级：(1) 信封映射 > (2) 信头映射 > (3) 自动识别直转。
 			let target = forwardMap[toAddress] || null;
-			let targetSource = target ? '映射表' : null;
+			let targetSource = target ? '信封映射' : null;
+			if (!target) {
+				target = detectHeaderMappedTarget();
+				if (target) targetSource = '信头映射';
+			}
 			if (!target) {
 				target = detectHeaderTarget();
-				if (target) targetSource = '自动识别';
+				if (target) targetSource = '自动识别直转';
 			}
 
 			if (target && fromAddressLower !== String(target).toLowerCase() && !subject.startsWith('[转发]')) {
