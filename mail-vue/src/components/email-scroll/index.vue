@@ -105,6 +105,7 @@
                       </span>
                       <span v-html="item.accountEmailHtml"></span>
                     </div>
+                    <div class="account" v-if="item.toEmail"><span><Icon icon="mdi-light:email" width="20" height="20"/></span><span>{{ item.toEmail }}</span></div>
                   </div>
                 </div>
               </div>
