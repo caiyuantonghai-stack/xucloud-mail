@@ -60,6 +60,18 @@ export async function email(message, env, ctx) {
 		const email = await PostalMime.parse(content);
 
 
+		// 拦截「绕回来的转发副本」：我们固定用 bxkj@arlenedesigns.com 当转发发信身份，
+		// 如果外部邮箱（比如 iCloud）给这个地址配了转发规则，Resend 发出去的转发信
+		// 会被原样转回来，信头 From 还是 bxkj@arlenedesigns.com、主题还是 [转发] 开头，
+		// 绕一圈又落进收信入口。这种信直接拒收，完全不存，不出现在任何收件箱（包括全部邮件）。
+		// 正常从 iCloud 转过来的信（发件人不是 bxkj@，或者主题不是 [转发] 开头）不受影响。
+		const FORWARD_SENDER_FOR_LOOP_CHECK = 'bxkj@arlenedesigns.com';
+		if (String(email.from?.address || '').trim().toLowerCase() === FORWARD_SENDER_FOR_LOOP_CHECK
+			&& String(email.subject || '').startsWith('[转发]')) {
+			message.setReject('Message rejected: forwarded copy loop detected');
+			return;
+		}
+
 		const blockFlag = checkBlock(blackSubject, blackContent, blackFrom, email);
 
 		if (blockFlag) {
