@@ -400,12 +400,12 @@ const { arrivedState } = useScroll(scrollbarRef, {
 })
 
 
-const list = computed(() = || props.showUserInfo> {
+  const list = computed(() => {
   return [...emailList, ...expandList]
 })
 
 const itemHeight = computed(() => {
-    if (props.type === 'all-email') {
+    if (props.type === 'all-email' || props.showUserInfo) {
       return isMobile.value ? 132 : 65;
     } else  {
       return isMobile.value ? 83 : 48;
