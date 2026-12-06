@@ -256,7 +256,20 @@ export async function email(message, env, ctx) {
 				if (target) targetSource = '自动识别直转';
 			}
 
-			if (target && fromAddressLower !== String(target).toLowerCase() && !subject.startsWith('[转发]')) {
+			// 原收件人：信头 To 恰好 1 个地址时用它，否则用信封收件人 message.to。
+			// 自动识别没配映射、也没有白名单限制时，很容易把"信头本人"算成 target，
+			// 结果变成拿这封信的原收件人转给它自己——不是真的转发，必须拦住。
+			const headerToAddrs = [...new Set(
+				(Array.isArray(email.to) ? email.to : [])
+					.map(item => String(item?.address || '').trim().toLowerCase())
+					.filter(a => a)
+			)];
+			const originalRecipient = headerToAddrs.length === 1 ? headerToAddrs[0] : toAddress;
+
+			if (target && String(target).toLowerCase() === originalRecipient) {
+				// 目标和原收件人是同一个地址：自己转给自己，没意义，只记日志不发信。
+				console.log(`自定义转发跳过：目标与原收件人相同（自转） ${originalRecipient}`);
+			} else if (target && fromAddressLower !== String(target).toLowerCase() && !subject.startsWith('[转发]')) {
 				// 发信身份固定用 Resend 里已验证过的域名和地址（bxkj@arlenedesigns.com），
 				// 不按信封收件人 toAddress 的域名去找 Token——否则"全部邮件"里能看到、但不是 arlenedesigns.com
 				// 域名下的信（比如 shenzhen@bxkj.edu.kg）会因为那个域名没在 Resend 验证过，
@@ -272,20 +285,13 @@ export async function email(message, env, ctx) {
 					let html = emailRow.content || email.text || '';
 					let text = emailRow.text || '';
 
-					// 原收件人提示：信头 To 恰好 1 个地址、且 ≠ 信封收件人时显示信头地址；否则显示信封地址本身。
-					// 只要这个地址和固定发信身份（FORWARD_SENDER）不一样就要提示——因为发信人现在固定是
-					// bxkj@arlenedesigns.com，读者不看这行就无法知道这封信其实是别的邮箱/域名收到的。
-					const headerToAddrs = [...new Set(
-						(Array.isArray(email.to) ? email.to : [])
-							.map(item => String(item?.address || '').trim().toLowerCase())
-							.filter(a => a)
-					)];
-					const headerDiffersFromEnvelope = headerToAddrs.length === 1 && headerToAddrs[0] !== toAddress;
-					const displayOriginal = headerDiffersFromEnvelope ? headerToAddrs[0] : toAddress;
-					const showOriginalRecipient = displayOriginal !== FORWARD_SENDER;
+					// 原收件人提示：只要原收件人和固定发信身份（FORWARD_SENDER）不一样就要提示——
+					// 因为发信人现在固定是 bxkj@arlenedesigns.com，读者不看这行就无法知道这封信
+					// 其实是别的邮箱/域名收到的。originalRecipient 已经在上面算好了，直接用。
+					const showOriginalRecipient = originalRecipient !== FORWARD_SENDER;
 					if (showOriginalRecipient) {
-						text = `原收件人：${displayOriginal}\n经 ${toAddress} 转发给 ${target}\n---\n${text || ''}`;
-						html = `<p>原收件人：${displayOriginal}；经 ${toAddress} 转发给 ${target}</p><hr/>${html || ''}`;
+						text = `原收件人：${originalRecipient}\n经 ${toAddress} 转发给 ${target}\n---\n${text || ''}`;
+						html = `<p>原收件人：${originalRecipient}；经 ${toAddress} 转发给 ${target}</p><hr/>${html || ''}`;
 					}
 
 					if (attachments.length > 0) {
@@ -300,7 +306,7 @@ export async function email(message, env, ctx) {
 						receiveEmail: [target],
 						ccEmail: [],
 						bccEmail: [],
-						subject: showOriginalRecipient ? `[转发] [${displayOriginal}] ${subject}` : `[转发] ${subject}`,
+						subject: showOriginalRecipient ? `[转发] [${originalRecipient}] ${subject}` : `[转发] ${subject}`,
 						text,
 						html,
 						attachments: [],
