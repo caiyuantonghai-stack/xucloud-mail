@@ -9,7 +9,7 @@
                :email-read="emailRead"
                :show-unread="true"
                :highlight-text="emailStore.searchParams.text"
-               actionLeft="4px"
+               actionLeft="4px" show-user-info
                @jump="jumpContent"
                @refresh-success="onRefreshSuccess"
   >
