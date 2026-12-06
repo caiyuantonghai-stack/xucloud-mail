@@ -38,7 +38,7 @@
                         :key="keyCount"
         >
           <template #default="{ data: item, index }" >
-            <div :class="['email-row', props.type, { 'right-checked': item.rightChecked }]"
+            <div :class="['email-row', props.type, { 'right-checked': item.rightChecked, 'show-user-info': showUserInfo }]"
                  :data-checked="item.checked"
                  @click="jumpDetails(item)"
                  v-if="!item.expand"
@@ -400,7 +400,7 @@ const { arrivedState } = useScroll(scrollbarRef, {
 })
 
 
-const list = computed(() => {
+const list = computed(() = || props.showUserInfo> {
   return [...emailList, ...expandList]
 })
 
@@ -1088,6 +1088,7 @@ function renderHighlight(value) {
   }
   &.all-email {
     height: 65px;
+    &.show-user-info { height: 65px; @media (max-width: 1366px) { height: 132px; } }
     @media (max-width: 1366px) {
       height: 132px;
     }
