@@ -909,12 +909,32 @@ function handleList(list) {
   })
 }
 
+// 全部邮件列表那两行：优先显示信头里的真实发件人/收件人（和详情页一致），
+// 信头字段解析不到时回落到原来的显示（登录用户 / 落入的邮箱账号），不留空白。
+function formatSenderDisplay(email) {
+  const addr = email.sendEmail || ''
+  const name = email.name || ''
+  if (addr && name) return `${name} <${addr}>`
+  if (addr) return addr
+  if (name) return name
+  return email.userEmail || ''
+}
+
+function formatRecipientDisplay(email) {
+  try {
+    const list = email.recipient ? JSON.parse(email.recipient) : []
+    const addrs = Array.isArray(list) ? list.map(item => item?.address).filter(Boolean) : []
+    if (addrs.length > 0) return addrs.join(', ')
+  } catch (e) {}
+  return email.type === 0 ? email.toEmail : email.sendEmail
+}
+
 function applyHighlight(email) {
   email.nameHtml = renderHighlight(email.name);
   email.subjectHtml = renderHighlight(email.subject);
   email.listHtml = renderHighlight(email.listText || email.text);
-  email.userEmailHtml = renderHighlight(email.userEmail);
-  email.accountEmailHtml = renderHighlight(email.type === 0 ? email.toEmail : email.sendEmail);
+  email.userEmailHtml = renderHighlight(formatSenderDisplay(email));
+  email.accountEmailHtml = renderHighlight(formatRecipientDisplay(email));
 }
 
 watch(() => props.highlightText, () => {
